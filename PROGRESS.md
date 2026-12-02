@@ -3,7 +3,7 @@
 Status values: PENDING, IN_PROGRESS, DONE
 
 ## Stage 00: Shared Foundation
-- [ ] 01_knowledge_store - DB models, vector storage interfaces, state schemas. (PENDING)
+- [x] 01_knowledge_store - DB models, vector storage interfaces, state schemas. (DONE)
 - [ ] 02_deterministic_logic - graph ops, DAG cycle repair, mastery math, spacing. (PENDING)
 - [ ] 03_llm_task_layer - LLM client, structured JSON extraction, prompts. (PENDING)
 - [ ] 04_workflow_controller - pipeline state, event routing, stage transitions. (PENDING)
