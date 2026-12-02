@@ -1,15 +1,17 @@
 import { pool } from '../db';
-import { FileMetadata, FileStatus } from '../types';
+import { FileMetadata, FileStatus, DocRole } from '../types';
 import { NotFoundError } from '../errors';
 
 const COLUMNS =
-  'file_id, original_name, storage_path, mime_type, size_bytes, uploaded_at, status';
+  'file_id, original_name, storage_path, content_hash, doc_role, mime_type, size_bytes, uploaded_at, status';
 
 function rowToFile(row: any): FileMetadata {
   return {
     file_id: row.file_id,
     original_name: row.original_name,
     storage_path: row.storage_path,
+    content_hash: row.content_hash ?? null,
+    doc_role: (row.doc_role as DocRole) ?? null,
     mime_type: row.mime_type,
     size_bytes: Number(row.size_bytes),
     uploaded_at: row.uploaded_at.toISOString(),
@@ -21,17 +23,26 @@ export const filesRepository = {
   async create(data: {
     original_name: string;
     storage_path: string;
+    content_hash?: string | null;
+    doc_role?: DocRole | null;
     mime_type: string;
     size_bytes: number;
     status?: FileStatus;
   }): Promise<FileMetadata> {
-    const { original_name, storage_path, mime_type, size_bytes, status = 'uploaded' } =
-      data;
+    const {
+      original_name,
+      storage_path,
+      content_hash = null,
+      doc_role = null,
+      mime_type,
+      size_bytes,
+      status = 'uploaded',
+    } = data;
     const result = await pool.query(
-      `INSERT INTO files (original_name, storage_path, mime_type, size_bytes, status)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO files (original_name, storage_path, content_hash, doc_role, mime_type, size_bytes, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${COLUMNS}`,
-      [original_name, storage_path, mime_type, size_bytes, status]
+      [original_name, storage_path, content_hash, doc_role, mime_type, size_bytes, status]
     );
     return rowToFile(result.rows[0]);
   },
@@ -62,6 +73,8 @@ export const filesRepository = {
     data: Partial<{
       original_name: string;
       storage_path: string;
+      content_hash: string | null;
+      doc_role: DocRole | null;
       mime_type: string;
       size_bytes: number;
       status: FileStatus;

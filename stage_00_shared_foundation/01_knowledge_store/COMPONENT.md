@@ -42,6 +42,7 @@ src/
                        # RubricItem, QuestionBankItem, KnowledgeProfile, DayPlan, StudyPlan, DailySessionLog)
   schemas/index.ts     # Zod schemas + create/partial/full schemas per entity + `schemas` export map
   migrations/001_initial.sql   # SQL: pgvector + pgcrypto extensions, 8 tables, FKs, indexes
+  migrations/002_add_provenance_fields.sql   # SQL: files.content_hash (unique when not null) + files.doc_role; source_chunks.section_heading + source_chunks.doc_role; idempotent
   repositories/        # CRUD layer per entity (pg pool)
     files.repository.ts, chunks.repository.ts, concepts.repository.ts, edges.repository.ts,
     questions.repository.ts, profile.repository.ts, plans.repository.ts, sessions.repository.ts,
@@ -55,7 +56,7 @@ src/
   index.ts             # server entry: health check + createApp().listen()
   app.ts               # createApp(): helmet, cors, json, /api/v1 routes, 404, errorHandler
 scripts/
-  migrate.ts           # applies src/migrations/001_initial.sql against DATABASE_URL
+  migrate.ts           # applies every src/migrations/*.sql in filename order (001_initial.sql, then 002_add_provenance_fields.sql); idempotent, safe to run twice
 ```
 
 ## Data Schemas (versioned v1, TypeScript interfaces)
@@ -64,11 +65,15 @@ scripts/
 export type FileStatus = 'uploaded' | 'parsing' | 'indexed' | 'failed';
 export type ConceptStatus = 'known' | 'weak' | 'unknown';
 export type PlanStatus = 'draft' | 'locked' | 'archived';
+export type DocRole = 'core_textbook' | 'lecture_slides' | 'notes' | 'pyq_paper';
 
 export interface FileMetadata {
   file_id: string;            // UUID
   original_name: string;
-  storage_path: string;
+  storage_path: string;       // object key in the S3-compatible object storage (NOT a local path); no cloud code in this component;
+                              // storage client built later in stage_01_ingestion/03_resource_upload; keys come from .env (never stored in files)
+  content_hash: string | null; // e.g. sha256 digest for deduplication; unique when not null (partial unique index); null = no hash recorded
+  doc_role: DocRole | null;   // document role classification; null = unclassified
   mime_type: string;
   size_bytes: number;
   uploaded_at: string;        // ISO 8601
@@ -81,6 +86,8 @@ export interface SourceChunk {
   page_number: number;        // 1-based page number within source
   chunk_index: number;        // order index of this chunk within the page
   text: string;
+  section_heading: string | null; // heading of the section this chunk came from; null = none
+  doc_role: DocRole | null;   // document role of the parent document; null = unclassified
   embedding: number[];        // vector embedding
   embedding_model: string;
   created_at: string;         // ISO 8601
@@ -167,14 +174,14 @@ export interface DailySessionLog {
 All repository functions are async and use the shared `pg` pool (`src/db.ts`). Missing records return `null`; deletes return `boolean`.
 
 **filesRepository**
-- `create(data: { original_name, storage_path, mime_type, size_bytes, status? }): Promise<FileMetadata>`
+- `create(data: { original_name, storage_path, content_hash?, doc_role?, mime_type, size_bytes, status? }): Promise<FileMetadata>` (content_hash/doc_role default null; duplicate non-null content_hash -> PostgreSQL 23505 -> HTTP 409)
 - `findAll(filter?: { status? }): Promise<FileMetadata[]>`
 - `findById(file_id): Promise<FileMetadata | null>`
-- `update(file_id, data: Partial<{original_name, storage_path, mime_type, size_bytes, status}>): Promise<FileMetadata | null>`
+- `update(file_id, data: Partial<{original_name, storage_path, content_hash, doc_role, mime_type, size_bytes, status}>): Promise<FileMetadata | null>`
 - `delete(file_id): Promise<boolean>`
 
 **chunksRepository**
-- `create(data: { source_id, page_number, chunk_index, text, embedding: number[], embedding_model }): Promise<SourceChunk>`
+- `create(data: { source_id, page_number, chunk_index, text, section_heading?, doc_role?, embedding: number[], embedding_model }): Promise<SourceChunk>` (section_heading/doc_role default null)
 - `findAll(filter?: { source_id?, page_number? }): Promise<SourceChunk[]>`
 - `findById(chunk_id): Promise<SourceChunk | null>`
 - `delete(chunk_id): Promise<boolean>`
@@ -224,14 +231,14 @@ All repository functions are async and use the shared `pg` pool (`src/db.ts`). M
 All routes are versioned under `/api/v1`. Every response body is JSON. Error responses use the shape `{ error: { code: string; message: string; details?: unknown } }`. POST creates return HTTP 201; successful GET/PATCH/DELETE return HTTP 200; missing records return HTTP 404; Zod validation failures return HTTP 400; unique/constraint violations return HTTP 409; unexpected failures return HTTP 500 (no stack traces leaked).
 
 ### Files
-- `POST /files`                   -> FileMetadata (201; validate mime type and size)
+- `POST /files`                   -> FileMetadata (201; validate mime type and size; optional `content_hash`, `doc_role`; invalid `doc_role` -> 400; duplicate non-null `content_hash` -> 409)
 - `GET /files`                    -> FileMetadata[] (200; optional `?status=` filter)
 - `GET /files/:file_id`           -> FileMetadata (200; 404 if missing)
-- `PATCH /files/:file_id`         -> FileMetadata (200; partial update; 404 if missing)
+- `PATCH /files/:file_id`         -> FileMetadata (200; partial update incl. `content_hash`, `doc_role`; 404 if missing; invalid `doc_role` -> 400; duplicate non-null `content_hash` -> 409)
 - `DELETE /files/:file_id`        -> { ok: true } (200; 404 if missing)
 
 ### Source chunks
-- `POST /chunks`                  -> SourceChunk (201; create with embedding)
+- `POST /chunks`                  -> SourceChunk (201; create with embedding; optional `section_heading`, `doc_role`; invalid `doc_role` -> 400)
 - `GET /chunks`                   -> SourceChunk[] (200; filter `?source_id=`, `?page_number=`)
 - `GET /chunks/:chunk_id`         -> SourceChunk (200; 404 if missing)
 - `GET /chunks/search`            -> SourceChunk[] (200; vector search: `?embedding=` (comma-separated numbers), `?top_k=`, `?source_id=`; 400 if `embedding` missing; text `?q=` is rejected — text embedding is the LLM task layer's responsibility)

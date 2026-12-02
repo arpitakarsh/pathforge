@@ -138,6 +138,77 @@ describe('filesRepository', () => {
     expect(updated).toBeNull();
   });
 
+  it('round-trips content_hash and doc_role on create + findById', async () => {
+    const created = await filesRepository.create({
+      original_name: 'textbook.pdf',
+      storage_path: 'uploads/textbook.pdf',
+      content_hash: 'sha256:repo-roundtrip-1',
+      doc_role: 'core_textbook',
+      mime_type: 'application/pdf',
+      size_bytes: 2048,
+    });
+    expect(created.content_hash).toBe('sha256:repo-roundtrip-1');
+    expect(created.doc_role).toBe('core_textbook');
+
+    const found = await filesRepository.findById(created.file_id);
+    expect(found!.content_hash).toBe('sha256:repo-roundtrip-1');
+    expect(found!.doc_role).toBe('core_textbook');
+  });
+
+  it('defaults content_hash and doc_role to null', async () => {
+    const created = await filesRepository.create({
+      original_name: 'plain.pdf',
+      storage_path: 'uploads/plain.pdf',
+      mime_type: 'application/pdf',
+      size_bytes: 100,
+    });
+    expect(created.content_hash).toBeNull();
+    expect(created.doc_role).toBeNull();
+  });
+
+  it('rejects duplicate content_hash but allows multiple nulls', async () => {
+    await filesRepository.create({
+      original_name: 'dup1.pdf',
+      storage_path: 'uploads/dup1.pdf',
+      content_hash: 'sha256:duplicate-check',
+      mime_type: 'application/pdf',
+      size_bytes: 100,
+    });
+    await expect(
+      filesRepository.create({
+        original_name: 'dup2.pdf',
+        storage_path: 'uploads/dup2.pdf',
+        content_hash: 'sha256:duplicate-check',
+        mime_type: 'application/pdf',
+        size_bytes: 200,
+      })
+    ).rejects.toMatchObject({ code: '23505' });
+
+    // multiple rows with null content_hash are fine (fileId, fileId2 already have null)
+  });
+
+  it('update modifies content_hash and doc_role', async () => {
+    const created = await filesRepository.create({
+      original_name: 'u.pdf',
+      storage_path: 'uploads/u.pdf',
+      mime_type: 'application/pdf',
+      size_bytes: 100,
+    });
+    const updated = await filesRepository.update(created.file_id, {
+      content_hash: 'sha256:updated',
+      doc_role: 'pyq_paper',
+    });
+    expect(updated!.content_hash).toBe('sha256:updated');
+    expect(updated!.doc_role).toBe('pyq_paper');
+
+    const cleared = await filesRepository.update(created.file_id, {
+      content_hash: null,
+      doc_role: null,
+    });
+    expect(cleared!.content_hash).toBeNull();
+    expect(cleared!.doc_role).toBeNull();
+  });
+
   it('delete removes record and returns true', async () => {
     const created = await filesRepository.create({
       original_name: 'tmp.pdf',
@@ -210,6 +281,41 @@ describe('chunksRepository', () => {
 
     const allForSource = await chunksRepository.findAll({ source_id: fileId });
     expect(allForSource.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('round-trips section_heading and doc_role on create + findById', async () => {
+    const created = await chunksRepository.create({
+      source_id: fileId,
+      page_number: 3,
+      chunk_index: 0,
+      text: 'chunk in section',
+      section_heading: '3.1 Newtonian Mechanics',
+      doc_role: 'lecture_slides',
+      embedding: [0.1, 0.2, 0.3],
+      embedding_model: 'model',
+    });
+    expect(created.section_heading).toBe('3.1 Newtonian Mechanics');
+    expect(created.doc_role).toBe('lecture_slides');
+
+    const found = await chunksRepository.findById(created.chunk_id);
+    expect(found!.section_heading).toBe('3.1 Newtonian Mechanics');
+    expect(found!.doc_role).toBe('lecture_slides');
+
+    const listed = await chunksRepository.findAll({ source_id: fileId });
+    expect(listed.find((c) => c.chunk_id === created.chunk_id)!.doc_role).toBe('lecture_slides');
+  });
+
+  it('defaults section_heading and doc_role to null', async () => {
+    const created = await chunksRepository.create({
+      source_id: fileId,
+      page_number: 1,
+      chunk_index: 99,
+      text: 'no section',
+      embedding: [0.1, 0.2, 0.3],
+      embedding_model: 'model',
+    });
+    expect(created.section_heading).toBeNull();
+    expect(created.doc_role).toBeNull();
   });
 
   it('delete removes chunk', async () => {

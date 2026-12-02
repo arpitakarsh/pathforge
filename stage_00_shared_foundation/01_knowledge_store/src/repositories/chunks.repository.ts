@@ -1,9 +1,9 @@
 import { pool } from '../db';
-import { SourceChunk } from '../types';
+import { SourceChunk, DocRole } from '../types';
 import { NotFoundError } from '../errors';
 
 const COLUMNS =
-  'chunk_id, source_id, page_number, chunk_index, text, embedding, embedding_model, created_at';
+  'chunk_id, source_id, page_number, chunk_index, text, section_heading, doc_role, embedding, embedding_model, created_at';
 
 function parseEmbedding(val: any): number[] {
   if (Array.isArray(val)) return val.map(Number);
@@ -22,6 +22,8 @@ function rowToChunk(row: any): SourceChunk {
     page_number: row.page_number,
     chunk_index: row.chunk_index,
     text: row.text,
+    section_heading: row.section_heading ?? null,
+    doc_role: (row.doc_role as DocRole) ?? null,
     embedding: parseEmbedding(row.embedding),
     embedding_model: row.embedding_model,
     created_at: row.created_at.toISOString(),
@@ -34,15 +36,35 @@ export const chunksRepository = {
     page_number: number;
     chunk_index: number;
     text: string;
+    section_heading?: string | null;
+    doc_role?: DocRole | null;
     embedding: number[];
     embedding_model: string;
   }): Promise<SourceChunk> {
-    const { source_id, page_number, chunk_index, text, embedding, embedding_model } = data;
+    const {
+      source_id,
+      page_number,
+      chunk_index,
+      text,
+      section_heading = null,
+      doc_role = null,
+      embedding,
+      embedding_model,
+    } = data;
     const result = await pool.query(
-      `INSERT INTO source_chunks (source_id, page_number, chunk_index, text, embedding, embedding_model)
-       VALUES ($1, $2, $3, $4, $5::vector, $6)
+      `INSERT INTO source_chunks (source_id, page_number, chunk_index, text, section_heading, doc_role, embedding, embedding_model)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::vector, $8)
        RETURNING ${COLUMNS}`,
-      [source_id, page_number, chunk_index, text, JSON.stringify(embedding), embedding_model]
+      [
+        source_id,
+        page_number,
+        chunk_index,
+        text,
+        section_heading,
+        doc_role,
+        JSON.stringify(embedding),
+        embedding_model,
+      ]
     );
     return rowToChunk(result.rows[0]);
   },

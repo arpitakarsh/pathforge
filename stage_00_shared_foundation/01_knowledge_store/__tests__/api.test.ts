@@ -54,6 +54,83 @@ describe('POST /api/v1/files', () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
+
+  it('round-trips content_hash and doc_role on create + read (200/201)', async () => {
+    const created = await request(app).post('/api/v1/files').send({
+      original_name: 'textbook.pdf',
+      storage_path: 'uploads/textbook.pdf',
+      content_hash: 'sha256:api-roundtrip-1',
+      doc_role: 'core_textbook',
+      mime_type: 'application/pdf',
+      size_bytes: 4096,
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.content_hash).toBe('sha256:api-roundtrip-1');
+    expect(created.body.doc_role).toBe('core_textbook');
+
+    const res = await request(app).get(`/api/v1/files/${created.body.file_id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.content_hash).toBe('sha256:api-roundtrip-1');
+    expect(res.body.doc_role).toBe('core_textbook');
+
+    const list = await request(app).get('/api/v1/files');
+    expect(list.body.find((f: any) => f.file_id === created.body.file_id).doc_role).toBe('core_textbook');
+  });
+
+  it('rejects invalid doc_role (400)', async () => {
+    const res = await request(app).post('/api/v1/files').send({
+      original_name: 'a.pdf',
+      storage_path: 'uploads/a.pdf',
+      doc_role: 'podcast',
+      mime_type: 'application/pdf',
+      size_bytes: 100,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('returns 409 for duplicate content_hash', async () => {
+    const payload = {
+      original_name: 'a.pdf',
+      storage_path: 'uploads/a.pdf',
+      content_hash: 'sha256:api-duplicate-1',
+      mime_type: 'application/pdf',
+      size_bytes: 100,
+    };
+    const first = await request(app).post('/api/v1/files').send(payload);
+    expect(first.status).toBe(201);
+
+    const second = await request(app).post('/api/v1/files').send({
+      ...payload,
+      original_name: 'b.pdf',
+      storage_path: 'uploads/b.pdf',
+    });
+    expect(second.status).toBe(409);
+    expect(second.body.error.code).toBe('CONFLICT');
+  });
+
+  it('rejects invalid doc_role in patch (400)', async () => {
+    const created = await request(app).post('/api/v1/files').send({
+      original_name: 'a.pdf', storage_path: 'uploads/a.pdf', mime_type: 'application/pdf', size_bytes: 100,
+    });
+    const res = await request(app)
+      .patch(`/api/v1/files/${created.body.file_id}`)
+      .send({ doc_role: 'nonsense' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('round-trips content_hash and doc_role via patch', async () => {
+    const created = await request(app).post('/api/v1/files').send({
+      original_name: 'a.pdf', storage_path: 'uploads/a.pdf', mime_type: 'application/pdf', size_bytes: 100,
+    });
+    const res = await request(app)
+      .patch(`/api/v1/files/${created.body.file_id}`)
+      .send({ content_hash: 'sha256:patched', doc_role: 'notes' });
+    expect(res.status).toBe(200);
+    expect(res.body.content_hash).toBe('sha256:patched');
+    expect(res.body.doc_role).toBe('notes');
+  });
 });
 
 describe('GET /api/v1/files', () => {
@@ -314,6 +391,62 @@ describe('POST /api/v1/chunks', () => {
       embedding_model: 'model',
     });
     expect(res.status).toBe(400);
+  });
+
+  it('round-trips section_heading and doc_role on create + read', async () => {
+    const created = await request(app).post('/api/v1/chunks').send({
+      source_id: fileId,
+      page_number: 2,
+      chunk_index: 1,
+      text: 'chunk text',
+      section_heading: 'Chapter 2: Kinematics',
+      doc_role: 'pyq_paper',
+      embedding: [0.1, 0.2, 0.3],
+      embedding_model: 'model',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.section_heading).toBe('Chapter 2: Kinematics');
+    expect(created.body.doc_role).toBe('pyq_paper');
+
+    const list = await request(app).get(`/api/v1/chunks?source_id=${fileId}`);
+    expect(list.status).toBe(200);
+    const found = list.body.find((c: any) => c.chunk_id === created.body.chunk_id);
+    expect(found.section_heading).toBe('Chapter 2: Kinematics');
+    expect(found.doc_role).toBe('pyq_paper');
+
+    const search = await request(app)
+      .get(`/api/v1/chunks/search?embedding=0.1,0.2,0.3&source_id=${fileId}`);
+    expect(search.status).toBe(200);
+    const foundInSearch = search.body.find((c: any) => c.chunk_id === created.body.chunk_id);
+    expect(foundInSearch.section_heading).toBe('Chapter 2: Kinematics');
+    expect(foundInSearch.doc_role).toBe('pyq_paper');
+  });
+
+  it('rejects invalid doc_role (400)', async () => {
+    const res = await request(app).post('/api/v1/chunks').send({
+      source_id: fileId,
+      page_number: 1,
+      chunk_index: 0,
+      text: 'chunk text',
+      doc_role: 'spreadsheet',
+      embedding: [0.1, 0.2, 0.3],
+      embedding_model: 'model',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('defaults section_heading and doc_role to null', async () => {
+    const created = await request(app).post('/api/v1/chunks').send({
+      source_id: fileId,
+      page_number: 1,
+      chunk_index: 0,
+      text: 'chunk text',
+      embedding: [0.1, 0.2, 0.3],
+      embedding_model: 'model',
+    });
+    expect(created.body.section_heading).toBeNull();
+    expect(created.body.doc_role).toBeNull();
   });
 });
 

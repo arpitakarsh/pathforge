@@ -1,11 +1,16 @@
 export type FileStatus = 'uploaded' | 'parsing' | 'indexed' | 'failed';
 export type ConceptStatus = 'known' | 'weak' | 'unknown';
 export type PlanStatus = 'draft' | 'locked' | 'archived';
+export type DocRole = 'core_textbook' | 'lecture_slides' | 'notes' | 'pyq_paper';
 
 export interface FileMetadata {
   file_id: string;
   original_name: string;
+  // Object key in the S3-compatible object storage (not a local filesystem path).
+  // The storage client lives in stage_01_ingestion/03_resource_upload.
   storage_path: string;
+  content_hash: string | null;
+  doc_role: DocRole | null;
   mime_type: string;
   size_bytes: number;
   uploaded_at: string;
@@ -18,6 +23,8 @@ export interface SourceChunk {
   page_number: number;
   chunk_index: number;
   text: string;
+  section_heading: string | null;
+  doc_role: DocRole | null;
   embedding: number[];
   embedding_model: string;
   created_at: string;

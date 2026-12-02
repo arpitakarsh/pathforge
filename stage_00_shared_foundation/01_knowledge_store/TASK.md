@@ -26,6 +26,21 @@ Status: PENDING (awaiting user approval)
 - [x] Tests for DAG integrity helpers: edge references valid concepts, cycle-rejection path
 - [x] Run full test suite; confirm zero failures
 
+## Part 4: Migration 002
+- [x] New migration `src/migrations/002_add_provenance_fields.sql`; `001_initial.sql` untouched
+- [x] `files.content_hash` TEXT NULL; unique partial index `WHERE content_hash IS NOT NULL`; duplicate non-null -> PostgreSQL 23505 -> HTTP 409
+- [x] `files.doc_role` NULL; `source_chunks.doc_role` NULL; one of core_textbook, lecture_slides, notes, pyq_paper; DB CHECK + Zod enum; invalid -> HTTP 400
+- [x] `source_chunks.section_heading` TEXT NULL
+- [x] Migration 002 idempotent (`ADD COLUMN IF NOT EXISTS`, `CREATE ... IF NOT EXISTS`); safe to run twice
+- [x] `scripts/migrate.ts` applies all `src/migrations/*.sql` in filename order (001 then 002); safe to run twice
+- [x] `FileMetadata.storage_path` documented as object key in S3-compatible object storage (not a local path); no cloud code; client built in stage_01_ingestion/03_resource_upload; keys in .env
+- [x] TypeScript types updated: `DocRole`; `FileMetadata.content_hash/doc_role`; `SourceChunk.section_heading/doc_role`
+- [x] Zod schemas updated: `DocRoleSchema`; create/partial/full for files + chunks
+- [x] `filesRepository.create/update` accept `content_hash`, `doc_role`; `chunksRepository.create` accepts `section_heading`, `doc_role`; returned on every read
+- [x] Tests against real local PostgreSQL (no mocks/SQLite): duplicate content_hash -> 409; invalid doc_role -> 400; new fields round-trip on create + read; nullable defaults; schema-level rejection
+- [x] Full test suite passes; existing tests unchanged
+- [x] COMPONENT.md reconciled with code
+
 ## Exit criteria
 - All Part 1-3 checklist items ticked.
 - Full test suite passes with zero failures.

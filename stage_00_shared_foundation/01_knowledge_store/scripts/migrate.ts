@@ -1,17 +1,28 @@
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { pool } from '../src/db';
 
 async function main() {
-  const sqlPath = join(__dirname, '..', 'src', 'migrations', '001_initial.sql');
-  const sql = readFileSync(sqlPath, 'utf8');
+  const migrationsDir = join(__dirname, '..', 'src', 'migrations');
+  const migrations = readdirSync(migrationsDir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort();
+
+  if (migrations.length === 0) {
+    console.log('No migration files found');
+    return;
+  }
+
   const client = await pool.connect();
   try {
-    await client.query(sql);
-    console.log('Migration 001_initial applied successfully');
+    for (const migration of migrations) {
+      const sql = readFileSync(join(migrationsDir, migration), 'utf8');
+      await client.query(sql);
+      console.log(`Migration ${migration} applied successfully`);
+    }
   } catch (err) {
     console.error('Migration failed:', err);
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
     client.release();
     await pool.end();

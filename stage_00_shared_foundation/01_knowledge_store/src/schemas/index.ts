@@ -22,6 +22,12 @@ export const Difficulty = z.number().min(0).max(1).finite('Difficulty must be be
 export const FileStatusSchema = z.enum(['uploaded', 'parsing', 'indexed', 'failed']);
 export const ConceptStatusSchema = z.enum(['known', 'weak', 'unknown']);
 export const PlanStatusSchema = z.enum(['draft', 'locked', 'archived']);
+export const DocRoleSchema = z.enum([
+  'core_textbook',
+  'lecture_slides',
+  'notes',
+  'pyq_paper',
+]);
 
 export const RubricItemSchema = z.object({
   criterion: z.string().min(1),
@@ -33,6 +39,8 @@ export const RubricItemSchema = z.object({
 export const FileMetadataCreateSchema = z.object({
   original_name: z.string().min(1),
   storage_path: z.string().min(1),
+  content_hash: z.string().min(1).nullable().optional(),
+  doc_role: DocRoleSchema.nullable().optional(),
   mime_type: z.string().min(1),
   size_bytes: z.number().int().nonnegative(),
   status: FileStatusSchema.default('uploaded'),
@@ -44,6 +52,8 @@ export const FileMetadataSchema: z.ZodSchema<FileMetadata> = z.object({
   file_id: UUID,
   original_name: z.string(),
   storage_path: z.string(),
+  content_hash: z.string().nullable(),
+  doc_role: DocRoleSchema.nullable(),
   mime_type: z.string(),
   size_bytes: z.number(),
   uploaded_at: ISOString,
@@ -57,6 +67,8 @@ export const SourceChunkCreateSchema = z.object({
   page_number: z.number().int().positive(),
   chunk_index: z.number().int().nonnegative(),
   text: z.string().min(1),
+  section_heading: z.string().min(1).nullable().optional(),
+  doc_role: DocRoleSchema.nullable().optional(),
   embedding: z.array(z.number()).nonempty(),
   embedding_model: z.string().min(1),
 });
@@ -69,6 +81,8 @@ export const SourceChunkSchema: z.ZodSchema<SourceChunk> = z.object({
   page_number: z.number(),
   chunk_index: z.number(),
   text: z.string(),
+  section_heading: z.string().nullable(),
+  doc_role: DocRoleSchema.nullable(),
   embedding: z.array(z.number()),
   embedding_model: z.string(),
   created_at: ISOString,

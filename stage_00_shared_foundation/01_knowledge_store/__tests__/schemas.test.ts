@@ -49,11 +49,40 @@ describe('Zod validation schemas', () => {
     expect(result.success).toBe(false);
   });
 
+  it('FileMetadataCreateSchema accepts content_hash and doc_role', () => {
+    const result = FileMetadataCreateSchema.safeParse({
+      original_name: 'lecture1.pdf',
+      storage_path: 'uploads/lecture1.pdf',
+      content_hash: 'sha256:abc123',
+      doc_role: 'core_textbook',
+      mime_type: 'application/pdf',
+      size_bytes: 1024,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.content_hash).toBe('sha256:abc123');
+      expect(result.data.doc_role).toBe('core_textbook');
+    }
+  });
+
+  it('FileMetadataCreateSchema rejects invalid doc_role', () => {
+    const result = FileMetadataCreateSchema.safeParse({
+      original_name: 'lecture1.pdf',
+      storage_path: 'uploads/lecture1.pdf',
+      doc_role: 'handwritten_scrawl',
+      mime_type: 'application/pdf',
+      size_bytes: 1024,
+    });
+    expect(result.success).toBe(false);
+  });
+
   it('FileMetadataSchema accepts full record', () => {
     const result = FileMetadataSchema.safeParse({
       file_id: validUUID,
       original_name: 'lecture1.pdf',
       storage_path: '/storage/lecture1.pdf',
+      content_hash: null,
+      doc_role: null,
       mime_type: 'application/pdf',
       size_bytes: 1024,
       uploaded_at: '2026-12-02T10:00:00.000Z',
@@ -87,6 +116,37 @@ describe('Zod validation schemas', () => {
     expect(result.success).toBe(false);
   });
 
+  it('SourceChunkCreateSchema accepts section_heading and doc_role', () => {
+    const result = SourceChunkCreateSchema.safeParse({
+      source_id: validUUID,
+      page_number: 1,
+      chunk_index: 0,
+      text: 'chunk text',
+      section_heading: "Newton's Laws",
+      doc_role: 'lecture_slides',
+      embedding: [0.1, 0.2, 0.3],
+      embedding_model: 'model',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.section_heading).toBe("Newton's Laws");
+      expect(result.data.doc_role).toBe('lecture_slides');
+    }
+  });
+
+  it('SourceChunkCreateSchema rejects invalid doc_role', () => {
+    const result = SourceChunkCreateSchema.safeParse({
+      source_id: validUUID,
+      page_number: 1,
+      chunk_index: 0,
+      text: 'chunk text',
+      doc_role: 'podcast',
+      embedding: [0.1, 0.2, 0.3],
+      embedding_model: 'model',
+    });
+    expect(result.success).toBe(false);
+  });
+
   it('SourceChunkSchema accepts full record', () => {
     const result = SourceChunkSchema.safeParse({
       chunk_id: validUUID,
@@ -94,6 +154,8 @@ describe('Zod validation schemas', () => {
       page_number: 1,
       chunk_index: 0,
       text: 'chunk text',
+      section_heading: null,
+      doc_role: 'notes',
       embedding: [0.1, 0.2],
       embedding_model: 'model',
       created_at: '2026-12-02T10:00:00.000Z',
