@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workflow-controller"
+version = "0.1.0"
+description = "Deterministic pipeline workflow controller for PATHFORGE stage 00"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+packages = ["workflow_controller"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -6,7 +6,7 @@ Status values: PENDING, IN_PROGRESS, DONE
 - [x] 01_knowledge_store - DB models, vector storage interfaces, state schemas. (DONE)
 - [x] 02_deterministic_logic - graph ops, DAG cycle repair, mastery math, spacing. (DONE)
 - [x] 03_llm_task_layer - LLM client, structured JSON extraction, prompts. (DONE)
-- [ ] 04_workflow_controller - pipeline state, event routing, stage transitions. (PENDING)
+- [x] 04_workflow_controller - pipeline state, event routing, stage transitions. (DONE)
 
 ## Stage 01: Ingestion
 - [ ] 01_goal_setup - goal, deadline, daily hours. (PENDING)
