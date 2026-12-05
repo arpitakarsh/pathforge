@@ -9,7 +9,7 @@ Status values: PENDING, IN_PROGRESS, DONE
 - [x] 04_workflow_controller - pipeline state, event routing, stage transitions. (DONE)
 
 ## Stage 01: Ingestion
-- [ ] 01_goal_setup - goal, deadline, daily hours. (PENDING)
+- [x] 01_goal_setup - goal, deadline, daily hours. (DONE)
 - [ ] 02_learner_baseline - background, familiarity, preferences. (PENDING)
 - [ ] 03_resource_upload - upload handler, file validation, raw storage. (PENDING)
 - [ ] 04_parse_classify - layout parsing, text extraction, document role. (PENDING)
